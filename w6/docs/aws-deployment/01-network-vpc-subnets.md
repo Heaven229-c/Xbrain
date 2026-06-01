@@ -1,6 +1,38 @@
 # 01. Network: VPC, 2 AZ, 6 Subnets
 
+Phase: 1.
+
 This is the first real AWS task. Create the full subnet layout now so RDS, ALB, and ECS fit later without rework.
+
+Do not start RDS, VPC endpoints, ECS, or frontend deployment until the gate at the end of this file is complete.
+
+## W5 multi-VPC note
+
+This file creates only the **App VPC**. That is intentional.
+
+Week 5 still requires multi-VPC evidence, but the second VPC is created later in:
+
+```text
+09-w5-efs-backup-restore.md
+```
+
+Reason:
+
+```text
+Phase 1 builds the main production network for ALB, ECS, and RDS.
+Phase 9 adds the Data VPC, VPC peering, routes, Flow Logs, and connectivity tests for W5 MH1.
+```
+
+Do not claim W5 MH1 is complete after this file. MH1 is complete only when:
+
+```text
+App VPC exists
+Data VPC exists
+VPC peering is active
+Routes exist both ways
+VPC Flow Logs are enabled
+Cross-VPC connectivity test succeeds
+```
 
 ## 1. Target layout
 
@@ -206,6 +238,24 @@ Never allow:
 3306 from 0.0.0.0/0
 ```
 
+## 9.1 NACL baseline for W5 MH2
+
+If the team chooses the no-NAT Hardened SG + NACL path, add at least one explicit DENY rule and capture a negative test.
+
+Recommended safe deny:
+
+```text
+Private app subnet NACL inbound:
+  Rule 90 DENY TCP 22 from 0.0.0.0/0
+  Rule 100 ALLOW required app traffic
+
+Private data subnet NACL inbound:
+  Rule 90 DENY TCP 22 from 0.0.0.0/0
+  Rule 100 ALLOW MySQL 3306 only from private app CIDRs
+```
+
+Do not use NACL rules that block ephemeral return traffic for ALB/ECS/RDS health checks.
+
 ## 10. Evidence
 
 Capture:
@@ -217,4 +267,5 @@ Public route table with IGW route
 Private app route table without IGW route
 Private data route table without IGW route
 RDS SG inbound 3306 only from API SG
+Explicit NACL DENY rule if using MH2 Path B
 ```

@@ -10,6 +10,7 @@ import { useSelector } from 'react-redux';
 import { getSocket, destroySocket } from '../utils/socket';
 import Axios from '../utils/Axios';
 import SummaryApi from '../common/SummaryApi';
+import { sendChatMessage } from '../utils/chatGateway';
 const AI_GREETING =
     'Xin chào! Tôi là trợ lý AI của EatEase 🍽️. Tôi có thể giúp bạn tìm món ăn, giải đáp thắc mắc về đặt bàn, chính sách và nhiều hơn nữa. Bạn cần hỗ trợ gì?';
 const GUEST_AI_TTL_DAYS = 3; // Guest chat history tự xóa sau 3 ngày
@@ -138,7 +139,7 @@ export const SupportChatProvider = ({ children }) => {
 
             socket.on(
                 'conversation:created',
-                ({ conversationId, requestStatus: status, message }) => {
+                ({ conversationId, requestStatus: status }) => {
                     console.log(
                         '[SupportChat] Event conversation:created received:',
                         conversationId
@@ -425,17 +426,15 @@ export const SupportChatProvider = ({ children }) => {
                     return prev; // no change
                 });
 
-                const response = await Axios({
-                    ...SummaryApi.chat_message,
-                    data: { message: trimmed, history },
+                const reply = await sendChatMessage({
+                    message: trimmed,
+                    history,
                 });
 
-                if (response.data?.success) {
-                    setAiMessages((prev) => [
-                        ...prev,
-                        { role: 'bot', text: response.data.data.reply },
-                    ]);
-                }
+                setAiMessages((prev) => [
+                    ...prev,
+                    { role: 'bot', text: reply },
+                ]);
             } catch (error) {
                 setAiMessages((prev) => [
                     ...prev,

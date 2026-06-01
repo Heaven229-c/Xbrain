@@ -35,15 +35,38 @@ import { handleStripeWebhook as rdsTableOrderStripeWebhook } from './controllers
 
 const app = express();
 const httpServer = http.createServer(app);
+const isProduction = process.env.NODE_ENV === "production";
+
+app.set("trust proxy", 1);
+app.disable("x-powered-by");
 
 // Danh sách các origin được phép — đọc từ env (có thể có nhiều, ngăn cách bằng dấu phẩy)
 const getAllowedOrigins = () => {
-    const raw = process.env.FRONTEND_URL || 'http://localhost:5173';
-    return raw.split(',').map((u) => u.trim()).filter(Boolean);
+    const raw = [
+        process.env.FRONTEND_URL,
+        process.env.CLIENT_URL,
+        process.env.ALLOWED_ORIGINS,
+    ]
+        .filter(Boolean)
+        .join(",");
+
+    const origins = raw.split(",").map((u) => u.trim()).filter(Boolean);
+    return [...new Set(origins.length > 0 ? origins : ["http://localhost:5173"])];
+};
+
+const isAllowedOrigin = (origin) => {
+    if (!origin) return true;
+
+    const allowed = getAllowedOrigins();
+    if (allowed.includes(origin)) return true;
+
+    return !isProduction && origin.endsWith(".vercel.app");
 };
 
 const corsOptions = {
     origin: (origin, callback) => {
+        if (isAllowedOrigin(origin)) return callback(null, true);
+
         const allowed = getAllowedOrigins();
         
         // cho phép request không có origin (server-to-server, Postman, curl)
@@ -59,7 +82,7 @@ const corsOptions = {
         }
         
         // Cho phép tất cả subdomain của Vercel (*.vercel.app)
-        if (origin.endsWith('.vercel.app')) {
+        if (!isProduction && origin.endsWith('.vercel.app')) {
             callback(null, true);
             return;
         }
@@ -69,13 +92,15 @@ const corsOptions = {
     },
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-API-Key'],
 };
 
 // Socket.io
 const io = new Server(httpServer, {
     cors: {
         origin: (origin, callback) => {
+            if (isAllowedOrigin(origin)) return callback(null, true);
+
             const allowed = getAllowedOrigins();
             
             // cho phép request không có origin
@@ -91,7 +116,7 @@ const io = new Server(httpServer, {
             }
             
             // Cho phép tất cả subdomain của Vercel (*.vercel.app)
-            if (origin.endsWith('.vercel.app')) {
+            if (!isProduction && origin.endsWith('.vercel.app')) {
                 callback(null, true);
                 return;
             }
@@ -131,12 +156,12 @@ app.use((req, res, next) => {
             next();
         });
     } else {
-        express.json()(req, res, next);
+        express.json({ limit: process.env.JSON_BODY_LIMIT || "1mb" })(req, res, next);
     }
 });
 
 app.use(cookieParser());
-app.use(morgan('dev'));
+app.use(morgan(isProduction ? 'combined' : 'dev'));
 app.use(
     helmet({
         crossOriginResourcePolicy: false,
@@ -147,6 +172,15 @@ const PORT = process.env.PORT || 8080;
 
 app.get("/", (req, res) => {
     res.json({ message: "EatEase Server running on port " + PORT });
+});
+
+app.get("/health", (req, res) => {
+    res.status(200).json({
+        status: "ok",
+        service: "eatease-api",
+        database: isRdsMode() ? "rds" : "mongo",
+        uptime: process.uptime(),
+    });
 });
 
 // === API ROUTES ===

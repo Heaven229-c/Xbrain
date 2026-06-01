@@ -1,6 +1,12 @@
-# 08. W6 Operations: Cost, Monitoring, Self-Healing
+# 10. W6 Operations: Cost, Monitoring, Self-Healing
+
+> Out of W5 scope. Do not include this file in the Week 5 deployment checklist unless a trainer explicitly asks for extra stretch work. The W5 path ends at `09-w5-efs-backup-restore.md` and `11-evidence-and-teardown.md`.
+
+Phase: 10.
 
 W6 is not just documentation. You must show live evidence.
+
+Apply required tags as early as possible while creating resources, but collect W6 evidence after the core resources exist. Budgets, alarms, dashboards, and guard Lambda need real resources/logs/metrics to prove they work.
 
 ## 1. Cost visibility
 

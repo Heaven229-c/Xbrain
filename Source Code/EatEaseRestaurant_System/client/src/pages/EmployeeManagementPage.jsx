@@ -370,7 +370,7 @@ const EmployeeManagementPage = () => {
                                     </td>
                                 </tr>
                             ) : (
-                                paginatedUsers.map((u, index) => (
+                                paginatedUsers.map((u) => (
                                     <tr
                                         key={u._id}
                                         className="hover:bg-muted/50 transition-colors"

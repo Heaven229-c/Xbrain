@@ -83,7 +83,7 @@ They are enabled only when:
 DB_DRIVER=rds
 ```
 
-Leave `DB_DRIVER=mongo` for the current production runtime until table-auth, chat/support, and Stripe webhook replay tests are completed.
+For the W5 RDS-only deployment, use `DB_DRIVER=rds`. Keep `DB_DRIVER=mongo` only for legacy local testing or one-time migration from old MongoDB data.
 
 In `DB_DRIVER=rds`, unsupported user flows return `501` instead of silently using MongoDB:
 
@@ -141,11 +141,12 @@ MongoDB ObjectIds are preserved as `CHAR(24)` primary keys. This reduces fronten
 The final code paths that still need focused integration tests before an RDS production cutover are:
 
 ```text
-AI chat RDS context and Gemini production test
 Stripe webhook replay for booking deposit, table order, and payment webhooks
 ```
 
-The RDS controllers intentionally return `501` for AI chat and webhook handlers that require external service evidence. Do not mark Stripe fully migrated until webhook idempotency, duplicate-event handling, and failed-payment paths are tested.
+For W5 production, AI chat is served by API Gateway -> Lambda -> Bedrock from `server/lambda/chat-handler.mjs`. The RDS Express AI chat route can remain `501` when the frontend is configured with `VITE_CHAT_API_URL`.
+
+The RDS controllers intentionally return `501` for webhook handlers that require external service evidence. Do not mark Stripe fully migrated until webhook idempotency, duplicate-event handling, and failed-payment paths are tested.
 
 ## W5/W6 Evidence Rules
 

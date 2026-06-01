@@ -1,6 +1,10 @@
-# 05. Frontend: S3 Private Bucket, CloudFront OAC, WAF
+# 07. Frontend: S3 Private Bucket, CloudFront OAC, WAF
+
+Phase: 7.
 
 Do this after the backend ALB/API URL is known.
+
+Do not build the final frontend environment until the backend endpoint is stable, because `VITE_API_URL` must point to the deployed backend.
 
 ## 1. Create frontend bucket
 
@@ -83,9 +87,13 @@ Use:
 ```text
 VITE_API_URL=https://<api-domain-or-alb-dns>
 VITE_SERVER_URL=https://<api-domain-or-alb-dns>
+VITE_CHAT_API_URL=https://<api-id>.execute-api.ap-southeast-1.amazonaws.com/prod/chat
+VITE_CHAT_API_KEY=<api-gateway-api-key>
 VITE_GOOGLE_CLIENT_ID=<optional>
 VITE_FACEBOOK_APP_ID=<optional>
 ```
+
+For local development, omit `VITE_CHAT_API_URL` and the frontend will call backend `/api/chat/message`. For W5 production evidence, set `VITE_CHAT_API_URL` so chatbot traffic goes through API Gateway -> Lambda.
 
 ## 6. Build and upload
 
@@ -111,6 +119,7 @@ In ECS backend env:
 ```text
 FRONTEND_URL=https://<cloudfront-domain-or-app-domain>
 CLIENT_URL=https://<cloudfront-domain-or-app-domain>
+ALLOWED_ORIGINS=https://<cloudfront-domain-or-app-domain>
 ```
 
 Do not use `*` when cookies/credentials are used.
@@ -126,4 +135,6 @@ CloudFront distribution deployed
 WAF attached
 Frontend loads through CloudFront
 Frontend calls backend successfully
+Frontend AI chat calls API Gateway successfully
+S3 bucket remains private with OAC only
 ```

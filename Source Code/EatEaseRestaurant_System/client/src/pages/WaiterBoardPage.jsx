@@ -520,7 +520,7 @@ export default function WaiterBoardPage() {
     }, {});
 
     // Group ready-items by table (resolve tableNumber from map)
-    const grouped = items.reduce((acc, item) => {
+    const _grouped = items.reduce((acc, item) => {
         const rawId =
             typeof item.tableId === 'object' ? item.tableId?._id : item.tableId;
         const key =

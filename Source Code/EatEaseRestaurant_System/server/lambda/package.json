@@ -1,0 +1,13 @@
+{
+  "name": "eatease-chat-lambda",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "chat-handler.mjs",
+  "scripts": {
+    "build:zip": "powershell -NoProfile -Command \"Compress-Archive -Path chat-handler.mjs,node_modules,package.json,package-lock.json -DestinationPath eatease-chat-lambda.zip -Force\""
+  },
+  "dependencies": {
+    "@aws-sdk/client-bedrock-runtime": "^3.812.0"
+  }
+}

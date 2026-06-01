@@ -3,6 +3,7 @@ import { useSelector } from 'react-redux';
 import Axios from '../utils/Axios';
 import SummaryApi from '../common/SummaryApi';
 import { getSocket } from '../utils/socket';
+import { sendChatMessage } from '../utils/chatGateway';
 
 const ChatContext = createContext(null);
 
@@ -171,20 +172,18 @@ export function ChatProvider({ children }) {
                 text: msg.text,
             }));
 
-            const response = await Axios({
-                ...SummaryApi.chat_message,
-                data: { message: text.trim(), history },
+            const reply = await sendChatMessage({
+                message: text.trim(),
+                history,
             });
 
-            if (response.data?.success) {
-                const botMsg = {
-                    id: Date.now().toString() + '_bot',
-                    role: 'bot',
-                    text: response.data.data.reply,
-                    createdAt: new Date().toISOString(),
-                };
-                dispatch({ type: ACTIONS.ADD_AI_MESSAGE, payload: botMsg });
-            }
+            const botMsg = {
+                id: Date.now().toString() + '_bot',
+                role: 'bot',
+                text: reply,
+                createdAt: new Date().toISOString(),
+            };
+            dispatch({ type: ACTIONS.ADD_AI_MESSAGE, payload: botMsg });
         } catch (error) {
             const errorMsg = {
                 id: Date.now().toString() + '_error',

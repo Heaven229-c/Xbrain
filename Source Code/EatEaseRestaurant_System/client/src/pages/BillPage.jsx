@@ -120,10 +120,10 @@ const InvoicesTab = () => {
     const [pageSize, setPageSize] = useState(10);
     const [selectedOrder, setSelectedOrder] = useState(null);
     const [openDetailView, setOpenDetailView] = useState(false);
-    const [openUpdateStatus, setOpenUpdateStatus] = useState(false);
+    const [_openUpdateStatus, setOpenUpdateStatus] = useState(false);
     const [openPaymentConfirm, setOpenPaymentConfirm] = useState(false);
     const [openCancelConfirm, setOpenCancelConfirm] = useState(false);
-    const [newStatusProcess, setNewStatusProcess] = useState('');
+    const [_newStatusProcess, setNewStatusProcess] = useState('');
     const [cancelReason, setCancelReason] = useState('');
     const [isUpdatingSubStatus, setIsUpdatingSubStatus] = useState(false);
 

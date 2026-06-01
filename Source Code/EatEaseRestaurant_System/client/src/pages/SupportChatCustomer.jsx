@@ -294,7 +294,7 @@ export default function SupportChatCustomer() {
                                     Trợ lý AI
                                 </span>
                                 <span className="text-[10px] bg-blue-100 text-blue-600 px-2 py-0.5 rounded-full font-medium">
-                                    AI Gemini
+                                    AI Bedrock
                                 </span>
                             </div>
                             <p className="text-xs text-gray-500 line-clamp-1">

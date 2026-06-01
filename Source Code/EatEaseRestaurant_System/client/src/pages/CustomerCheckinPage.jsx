@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { useTheme } from 'next-themes';
 import Axios from '../utils/Axios';
 import toast from 'react-hot-toast';
 import {
@@ -18,7 +17,6 @@ import { useDispatch } from 'react-redux';
 import { setUserDetails } from '../store/userSlice';
 
 export default function CustomerCheckinPage() {
-    const { theme } = useTheme();
     const [searchParams] = useSearchParams();
     const dispatch = useDispatch();
     const navigate = useNavigate();

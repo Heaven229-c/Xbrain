@@ -33,7 +33,7 @@ const ProductDisplayPage = () => {
     });
 
     const [image, setImage] = useState(0);
-    const [loading, setLoading] = useState(false);
+    const [_loading, setLoading] = useState(false);
     const [tab, setTab] = useState('detail');
     const imageContainer = useRef();
     const [selectedOptions, setSelectedOptions] = useState([]);

@@ -1,78 +1,146 @@
-# 03. Secrets Manager and Environment Variables
+# 03. SSM Parameter Store and Local Environment
 
-Production AWS should not use plaintext `.env` files for secrets. Use Secrets Manager for secret values and ECS task definition env vars for non-secret values.
+Phase: 3.
 
-## 1. Required RDS-only secrets
+This step prepares configuration and secrets before ECS exists. Do not create or edit ECS task definition here. ECS mapping is done later in `06-backend-ecs-alb.md`.
 
-Create:
+Do this after RDS exists and you have the RDS endpoint, database name, app username, and app user password.
 
-```text
-/eatease/prod/rds/password
-/eatease/prod/jwt/access
-/eatease/prod/jwt/refresh
-```
+You are using **AWS Systems Manager Parameter Store** instead of Secrets Manager. That is acceptable for W5 if you use `SecureString` for sensitive values and restrict IAM access.
 
-Do not create MongoDB secret for RDS-only:
+## 1. What belongs in SSM?
+
+Use two parameter types:
 
 ```text
-/eatease/prod/mongodb/url-temporary
+String       -> non-sensitive config
+SecureString -> passwords, JWT secrets, API keys
 ```
 
-## 2. Create RDS password secret
+Do not store secrets as plain `String`.
+
+## 2. RDS-only parameters
+
+Create these parameters:
+
+| Env var | SSM parameter | Type |
+|---|---|---|
+| `RDS_HOST` | `/eatease/prod/rds/host` | `String` |
+| `RDS_PORT` | `/eatease/prod/rds/port` | `String` |
+| `RDS_DB_NAME` | `/eatease/prod/rds/db-name` | `String` |
+| `RDS_USERNAME` | `/eatease/prod/rds/username` | `String` |
+| `RDS_PASSWORD` | `/eatease/prod/rds/password` | `SecureString` |
+| `SECRET_KEY_ACCESS_TOKEN` | `/eatease/prod/jwt/access` | `SecureString` |
+| `SECRET_KEY_REFRESH_TOKEN` | `/eatease/prod/jwt/refresh` | `SecureString` |
+| `ALLOWED_ORIGINS` | `/eatease/prod/app/allowed-origins` | `String` |
+
+Do not create:
+
+```text
+/eatease/prod/mongodb/url
+MONGODB_URL
+```
+
+## 3. Optional feature parameters
+
+Only create these when the feature is actually used:
+
+| Env var | SSM parameter | Type |
+|---|---|---|
+| `STRIPE_SECRET_KEY` | `/eatease/prod/stripe/secret-key` | `SecureString` |
+| `STRIPE_WEBHOOK_SECRET` | `/eatease/prod/stripe/webhook-secret` | `SecureString` |
+| `GEMINI_API_KEY` | `/eatease/prod/gemini/api-key` | `SecureString` |
+| `EMAIL_USER` | `/eatease/prod/email/user` | `String` |
+| `EMAIL_PASS` | `/eatease/prod/email/password` | `SecureString` |
+| `CLOUDINARY_CLOUD_NAME` | `/eatease/prod/cloudinary/cloud-name` | `String` |
+| `CLOUDINARY_API_KEY` | `/eatease/prod/cloudinary/api-key` | `SecureString` |
+| `CLOUDINARY_API_SECRET` | `/eatease/prod/cloudinary/api-secret` | `SecureString` |
+
+For W5 Bedrock chatbot, prefer Bedrock IAM permission instead of `GEMINI_API_KEY`.
+
+## 4. Create parameters in AWS Console
 
 AWS Console:
 
 ```text
-Secrets Manager -> Store a new secret
+Systems Manager -> Parameter Store -> Create parameter
 ```
 
-Use:
+Example for RDS password:
 
 ```text
-Secret type: Other type of secret
-Key/value:
-  password = <generated-app-user-password>
-Secret name: /eatease/prod/rds/password
+Name: /eatease/prod/rds/password
+Tier: Standard
+Type: SecureString
+KMS key source: My current account
+KMS key: aws/ssm for workshop, customer managed KMS for stronger production evidence
+Value: <generated-app-user-password>
 ```
 
-## 3. Create JWT secrets
+Example for RDS host:
 
-Generate:
+```text
+Name: /eatease/prod/rds/host
+Tier: Standard
+Type: String
+Value: <rds-endpoint>
+```
+
+Tags:
+
+```text
+Application=EatEase
+Environment=prod
+Owner=<teamlead-email>
+CostCenter=G7
+ManagedBy=manual-w5
+```
+
+## 5. Create parameters with AWS CLI, optional
+
+```bash
+aws ssm put-parameter \
+  --name /eatease/prod/rds/host \
+  --type String \
+  --value "<rds-endpoint>" \
+  --overwrite
+```
+
+```bash
+aws ssm put-parameter \
+  --name /eatease/prod/rds/password \
+  --type SecureString \
+  --value "<generated-app-user-password>" \
+  --overwrite
+```
+
+Do not paste the CLI command with real secrets into reports.
+
+## 6. Generate JWT secrets
+
+Generate two different values:
 
 ```powershell
 node -e "console.log(require('crypto').randomBytes(64).toString('hex'))"
 node -e "console.log(require('crypto').randomBytes(64).toString('hex'))"
 ```
 
-Secrets:
+Store them:
 
 ```text
 /eatease/prod/jwt/access
-  key: value
-  value: <access-secret>
-
 /eatease/prod/jwt/refresh
-  key: value
-  value: <refresh-secret>
 ```
 
-## 4. Optional feature secrets
-
-Only create when the feature is used:
+Type:
 
 ```text
-/eatease/prod/stripe/secret-key
-/eatease/prod/stripe/webhook-secret
-/eatease/prod/gemini/api-key
-/eatease/prod/email/password
-/eatease/prod/cloudinary/api-secret
+SecureString
 ```
 
-For W5 Bedrock chatbot, prefer Bedrock IAM permissions instead of Gemini API key.
+## 7. Local `.env` for RDS-only development
 
-## 5. Local `.env` for RDS-only
-
-File:
+This file is only for your local machine:
 
 ```text
 Source Code/EatEaseRestaurant_System/server/.env
@@ -85,6 +153,7 @@ NODE_ENV=development
 PORT=8080
 FRONTEND_URL=http://localhost:5173
 CLIENT_URL=http://localhost:5173
+ALLOWED_ORIGINS=http://localhost:5173
 
 DB_DRIVER=rds
 RDS_HOST=<rds-endpoint>
@@ -110,64 +179,85 @@ DB_DRIVER=mongo
 MONGODB_URL=...
 ```
 
-## 6. ECS task definition env
+## 8. IAM policy needed later by ECS
 
-Plain environment variables:
+Do not attach this to ECS yet if the role does not exist. Keep it ready for file 05.
 
-```text
-NODE_ENV=production
-PORT=8080
-DB_DRIVER=rds
-RDS_HOST=<rds-endpoint>
-RDS_PORT=3306
-RDS_DB_NAME=eatease_prod
-RDS_USERNAME=eatease_app
-RDS_SSL=true
-RDS_SQL_LOGGING=false
-FRONTEND_URL=https://<frontend-domain>
-CLIENT_URL=https://<frontend-domain>
-```
-
-Secrets:
+ECS execution role will need:
 
 ```text
-RDS_PASSWORD -> /eatease/prod/rds/password:password::
-SECRET_KEY_ACCESS_TOKEN -> /eatease/prod/jwt/access:value::
-SECRET_KEY_REFRESH_TOKEN -> /eatease/prod/jwt/refresh:value::
+ssm:GetParameters
+ssm:GetParameter
+kms:Decrypt
 ```
 
-If using the AWS Console, choose the secret and JSON key in the UI.
-
-## 7. IAM permission
-
-`eatease-prod-ecs-execution-role` needs:
+Scoped to:
 
 ```text
-secretsmanager:GetSecretValue
+arn:aws:ssm:ap-southeast-1:<account-id>:parameter/eatease/prod/*
 ```
 
-Scope it to:
+If using a customer managed KMS key for SecureString, scope `kms:Decrypt` to that key. If using `aws/ssm`, AWS-managed key permissions are handled differently, but the ECS execution role still needs access to read the parameters.
+
+Example inline policy for later:
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": [
+        "ssm:GetParameter",
+        "ssm:GetParameters"
+      ],
+      "Resource": "arn:aws:ssm:ap-southeast-1:<account-id>:parameter/eatease/prod/*"
+    },
+    {
+      "Effect": "Allow",
+      "Action": "kms:Decrypt",
+      "Resource": "*"
+    }
+  ]
+}
+```
+
+For production, replace `kms:Decrypt Resource: "*"` with a customer managed KMS key ARN.
+
+## 9. What happens in file 05?
+
+In `06-backend-ecs-alb.md`, when creating ECS task definition:
 
 ```text
-arn:aws:secretsmanager:ap-southeast-1:<account-id>:secret:/eatease/prod/*
+Plain env vars are typed directly:
+  NODE_ENV
+  PORT
+  DB_DRIVER
+  RDS_SSL
+  RDS_SQL_LOGGING
+  FRONTEND_URL
+  CLIENT_URL
+  ALLOWED_ORIGINS
+
+Sensitive and environment-specific values come from SSM:
+  RDS_HOST
+  RDS_PORT
+  RDS_DB_NAME
+  RDS_USERNAME
+  RDS_PASSWORD
+  SECRET_KEY_ACCESS_TOKEN
+  SECRET_KEY_REFRESH_TOKEN
 ```
 
-## 8. Force deployment after secret changes
-
-ECS injects secrets only when the task starts. After changing a secret:
-
-```text
-ECS -> Service -> Update service -> Force new deployment
-```
-
-## 9. Evidence
+## 10. Evidence
 
 Capture:
 
 ```text
-Secret names with values hidden
-ECS task definition uses Secrets section
-No plaintext RDS_PASSWORD in task definition
-No MONGODB_URL in task definition
-IAM role scoped to /eatease/prod/*
+SSM parameter names under /eatease/prod/*
+SecureString type for passwords/JWT
+Values hidden
+Tags on parameters
+No MONGODB_URL parameter
+Prepared IAM policy scope to /eatease/prod/*
 ```

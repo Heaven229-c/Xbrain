@@ -1,4 +1,8 @@
-# 04. VPC Endpoints for Production Private Access
+# 05. VPC Endpoints for Production Private Access
+
+Phase: 5.
+
+Do this after SSM parameters are created and before creating the ECS service if your ECS tasks run privately without public IP. If you can already reach private RDS through bastion/VPN/SSM, `npm run rds:check` may happen before this. If not, create these endpoints before ECS and run `rds:check` as an ECS one-off task later.
 
 Production goal:
 
@@ -22,17 +26,19 @@ Minimum endpoints for private ECS backend without NAT:
 | `com.amazonaws.ap-southeast-1.ecr.api` | Interface | ECS talks to ECR API |
 | `com.amazonaws.ap-southeast-1.ecr.dkr` | Interface | Docker pulls image from ECR |
 | `com.amazonaws.ap-southeast-1.logs` | Interface | ECS sends logs to CloudWatch Logs |
-| `com.amazonaws.ap-southeast-1.secretsmanager` | Interface | ECS reads RDS/JWT secrets |
-| `com.amazonaws.ap-southeast-1.kms` | Interface | Decrypt Secrets Manager/KMS-encrypted data |
+| `com.amazonaws.ap-southeast-1.ssm` | Interface | ECS reads SSM Parameter Store values |
+| `com.amazonaws.ap-southeast-1.kms` | Interface | Decrypt SSM SecureString/KMS-encrypted data |
 
 Recommended for operations:
 
 | Endpoint | Type | Why |
 |---|---|---|
-| `com.amazonaws.ap-southeast-1.ssm` | Interface | Systems Manager APIs |
 | `com.amazonaws.ap-southeast-1.ssmmessages` | Interface | Session Manager / ECS Exec |
 | `com.amazonaws.ap-southeast-1.ec2messages` | Interface | Session Manager message channel |
 | `com.amazonaws.ap-southeast-1.monitoring` | Interface | CloudWatch metrics PutMetricData |
+| `com.amazonaws.ap-southeast-1.secretsmanager` | Interface | Only if you also use Secrets Manager |
+
+Do not create the Secrets Manager endpoint for this runbook unless you intentionally move secrets from SSM Parameter Store to Secrets Manager.
 
 Optional:
 
@@ -50,7 +56,7 @@ Stripe
 Google OAuth/Facebook OAuth
 Cloudinary
 Email provider external SMTP/API
-External Gemini API
+External AI API outside AWS
 Any non-AWS public API
 ```
 
@@ -61,7 +67,36 @@ AWS service traffic -> VPC endpoints
 External third-party API traffic -> NAT Gateway, or move that integration to a public/serverless component where appropriate
 ```
 
-For W6 cost cap, NAT Gateway can become expensive. If you use NAT, tag it and include it in teardown.
+NAT Gateway can become expensive. If you use NAT, tag it and include it in teardown.
+
+Week 5 MH2 rule:
+
+```text
+If any ECS task, EC2 instance, or Lambda reaches the internet through NAT Gateway,
+use AWS Network Firewall path A and route private egress through firewall endpoints
+before NAT.
+```
+
+Only use the Hardened SG + NACL path when the workload has no outbound internet path and all AWS service access goes through VPC endpoints.
+
+## 2.1 MH2 decision for EatEase
+
+Choose one and document it in `w6/docs/W5_evidence.md`:
+
+```text
+Locked-down W5 demo:
+  No NAT Gateway
+  Use Bedrock Lambda outside App VPC
+  Do not demo Stripe/OAuth/Cloudinary/email flows from private ECS
+  MH2 = Hardened SG + NACL
+
+Full production feature set:
+  NAT Gateway required for Stripe/OAuth/Cloudinary/email or external AI API outside AWS
+  Deploy AWS Network Firewall in dedicated firewall subnets
+  Private app route: 0.0.0.0/0 -> Network Firewall endpoint
+  Firewall route: 0.0.0.0/0 -> NAT Gateway
+  MH2 = AWS Network Firewall
+```
 
 ## 3. Create endpoint security group
 
@@ -218,13 +253,13 @@ Security group:
 Private DNS: Enabled
 ```
 
-## 8. Create Secrets Manager endpoint
+## 8. Create SSM Parameter Store endpoint
 
 Use:
 
 ```text
-Name: eatease-prod-secretsmanager-endpoint
-Service: com.amazonaws.ap-southeast-1.secretsmanager
+Name: eatease-prod-ssm-endpoint
+Service: com.amazonaws.ap-southeast-1.ssm
 Type: Interface
 VPC: eatease-prod-app-vpc
 Subnets:
@@ -252,14 +287,11 @@ Security group:
 Private DNS: Enabled
 ```
 
-## 10. Create SSM endpoints for ECS Exec / Session Manager
+## 10. Create SSM message endpoints for ECS Exec / Session Manager
 
-Create three interface endpoints:
+You already created the main `ssm` endpoint in section 8. For ECS Exec or Session Manager, also create:
 
 ```text
-Name: eatease-prod-ssm-endpoint
-Service: com.amazonaws.ap-southeast-1.ssm
-
 Name: eatease-prod-ssmmessages-endpoint
 Service: com.amazonaws.ap-southeast-1.ssmmessages
 
@@ -336,7 +368,7 @@ For production:
 
 ```text
 Restrict S3 endpoint to required buckets.
-Restrict Secrets Manager endpoint by IAM role and secret ARN.
+Restrict SSM/KMS access by IAM role and parameter path.
 Restrict ECR access by repository where practical.
 ```
 
@@ -352,7 +384,7 @@ Check:
 ECS task can pull ECR image
 ECS task can start without public IP
 CloudWatch Logs receive backend logs
-Backend can read Secrets Manager
+Backend can read SSM parameters
 Backend can connect RDS
 ```
 
@@ -374,13 +406,13 @@ Check ECS execution role permissions
 Check endpoint SG
 ```
 
-If secrets fail:
+If SSM parameters fail:
 
 ```text
-Check secretsmanager endpoint
+Check ssm endpoint
 Check KMS endpoint
-Check ECS execution role secretsmanager:GetSecretValue
-Check secret ARN/JSON key
+Check ECS execution role ssm:GetParameters
+Check parameter ARN/name
 ```
 
 ## 15. Evidence
@@ -391,7 +423,7 @@ Capture:
 S3 Gateway endpoint attached to private app route table
 ECR API and ECR DKR endpoints
 CloudWatch Logs endpoint
-Secrets Manager endpoint
+SSM Parameter Store endpoint
 KMS endpoint
 SSM endpoints if using ECS Exec
 Endpoint SG inbound 443 from API SG
@@ -406,5 +438,5 @@ ECS task pulls image and writes logs successfully
 - ECR interface VPC endpoints: https://docs.aws.amazon.com/AmazonECR/latest/userguide/vpc-endpoints.html
 - S3 Gateway endpoints: https://docs.aws.amazon.com/vpc/latest/privatelink/vpc-endpoints-s3.html
 - CloudWatch Logs VPC endpoints: https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/cloudwatch-logs-and-interface-VPC.html
-- Secrets Manager VPC endpoints: https://docs.aws.amazon.com/secretsmanager/latest/userguide/vpc-endpoint-overview.html
+- Systems Manager VPC endpoints: https://docs.aws.amazon.com/systems-manager/latest/userguide/setup-create-vpc.html
 - Bedrock VPC endpoints: https://docs.aws.amazon.com/bedrock/latest/userguide/vpc-interface-endpoints.html

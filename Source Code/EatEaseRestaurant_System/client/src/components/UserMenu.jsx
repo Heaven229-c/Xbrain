@@ -10,7 +10,6 @@ import AxiosToastError from './../utils/AxiosToastError';
 import { BiRefresh } from 'react-icons/bi';
 import { ChevronDown } from 'lucide-react';
 import GradientText from './GradientText';
-import isAdmin from '@/utils/isAdmin';
 import { RiExternalLinkFill } from 'react-icons/ri';
 import defaultAvatar from '@/assets/defaultAvatar.png';
 import ShinyText from './animations/ShinyText';

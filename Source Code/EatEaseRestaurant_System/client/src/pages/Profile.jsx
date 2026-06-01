@@ -49,7 +49,7 @@ const Profile = () => {
     const navigate = useNavigate();
     const [showPassword, setShowPassword] = useState(false);
     const [failedAttempts, setFailedAttempts] = useState(0);
-    const [showForgotPassword, setShowForgotPassword] = useState(false);
+    const [_showForgotPassword, setShowForgotPassword] = useState(false);
 
     const [isModified, setIsModified] = useState(false);
     const [mobileError, setMobileError] = useState('');

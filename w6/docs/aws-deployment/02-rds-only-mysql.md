@@ -1,6 +1,10 @@
 # 02. RDS-only MySQL Setup
 
+Phase: 2.
+
 This project path does not use MongoDB. RDS MySQL is the primary database from the beginning.
+
+Do this only after `01-network-vpc-subnets.md` is complete, especially the private data subnets, DB subnet group target subnets, and RDS security group rule.
 
 ## 1. Generate passwords
 
@@ -57,7 +61,7 @@ Use:
 Creation method: Standard create
 Engine: MySQL
 Engine version: MySQL 8.x
-Template: Dev/Test for W6 cost cap, Production for real production
+Template: Dev/Test for workshop cost control, Production for real production
 ```
 
 Settings:
@@ -89,7 +93,7 @@ Availability:
 
 ```text
 Production: Multi-AZ = Yes
-W6 cost-capped demo: Single-AZ is acceptable if documented
+Workshop cost-controlled demo: Single-AZ is acceptable if documented
 ```
 
 Connectivity:
@@ -115,7 +119,7 @@ Encryption:
 
 ```text
 Storage encrypted: Enabled
-KMS key: aws/rds for workshop; customer-managed KMS for stronger W6 evidence
+KMS key: aws/rds for workshop; customer-managed KMS for stronger production evidence
 ```
 
 Tags:
@@ -125,7 +129,7 @@ Application=EatEase
 Environment=prod
 Owner=<teamlead-email>
 CostCenter=G7
-ManagedBy=manual-w5-w6
+ManagedBy=manual-w5
 ```
 
 Wait until:

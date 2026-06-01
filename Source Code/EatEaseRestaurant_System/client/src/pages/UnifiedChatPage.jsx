@@ -227,7 +227,7 @@ export default function UnifiedChatPage() {
                                     Trợ lý AI
                                 </span>
                                 <span className="text-[10px] bg-blue-100 dark:bg-blue-950 text-blue-600 dark:text-blue-400 px-2 py-0.5 rounded-full font-medium">
-                                    AI Gemini
+                                    AI Bedrock
                                 </span>
                             </div>
                             <p className="text-xs text-muted-foreground line-clamp-1">
@@ -472,7 +472,7 @@ export default function UnifiedChatPage() {
                         </div>
                         <p className="text-center text-xs text-muted-foreground mt-2 flex items-center justify-center gap-1">
                             <Sparkles size={12} className="text-violet-500" />
-                            Powered by Google Gemini AI
+                            Powered by Amazon Bedrock AI
                         </p>
                     </div>
                 </main>

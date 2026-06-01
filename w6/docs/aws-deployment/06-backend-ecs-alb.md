@@ -1,10 +1,20 @@
-# 04. Backend Deployment: ECR, ECS Fargate, ALB
+# 06. Backend Deployment: ECR, ECS Fargate, ALB
 
-Do this after RDS is available and `npm run rds:check` has created tables.
+Phase: 6.
+
+Do this after:
+
+```text
+RDS exists
+SSM parameters exist
+VPC endpoints exist or NAT Gateway is intentionally configured
+```
+
+`npm run rds:check` is phase 4. If you have bastion/VPN/SSM access to RDS, run it before this phase. If not, create ECS first, then run `rds:check` as an ECS one-off task using this task definition.
 
 ## 1. Dockerfile
 
-Create `server/Dockerfile` if missing:
+`server/Dockerfile` is already present in the repo. Verify it matches:
 
 ```dockerfile
 FROM node:22-alpine
@@ -22,7 +32,7 @@ EXPOSE 8080
 CMD ["npm", "start"]
 ```
 
-Create `server/.dockerignore`:
+`server/.dockerignore` is also present. Verify it includes:
 
 ```text
 node_modules
@@ -68,7 +78,36 @@ Name: /ecs/eatease-prod-api
 Retention: 14 days for workshop, 30-90 days production
 ```
 
-## 5. Create ECS cluster
+## 5. Create ECS IAM roles
+
+Create or confirm:
+
+```text
+eatease-prod-ecs-execution-role
+eatease-prod-ecs-task-role
+```
+
+Execution role needs:
+
+```text
+ECR pull permissions
+CloudWatch Logs write permissions
+ssm:GetParameter
+ssm:GetParameters
+kms:Decrypt
+```
+
+Scope SSM access to:
+
+```text
+arn:aws:ssm:ap-southeast-1:<account-id>:parameter/eatease/prod/*
+```
+
+If using customer managed KMS for SecureString, scope `kms:Decrypt` to that key.
+
+Task role is for application runtime permissions. Keep it minimal. Do not put broad admin permissions on it.
+
+## 6. Create ECS cluster
 
 ```text
 ECS -> Clusters -> Create cluster
@@ -76,7 +115,7 @@ Name: eatease-prod-cluster
 Infrastructure: AWS Fargate
 ```
 
-## 6. Create task definition
+## 7. Create task definition
 
 ```text
 Name: eatease-prod-api-task
@@ -96,21 +135,29 @@ Container port: 8080
 Log group: /ecs/eatease-prod-api
 ```
 
-Environment:
+Plain environment variables:
 
 ```text
+NODE_ENV=production
+PORT=8080
 DB_DRIVER=rds
-RDS_HOST=<rds-endpoint>
-RDS_DB_NAME=eatease_prod
-RDS_USERNAME=eatease_app
+RDS_SSL=true
+RDS_SQL_LOGGING=false
+FRONTEND_URL=https://<frontend-domain>
+CLIENT_URL=https://<frontend-domain>
+ALLOWED_ORIGINS=https://<frontend-domain>
 ```
 
-Secrets:
+SSM Parameter Store values injected into container:
 
 ```text
-RDS_PASSWORD
-SECRET_KEY_ACCESS_TOKEN
-SECRET_KEY_REFRESH_TOKEN
+RDS_HOST -> /eatease/prod/rds/host
+RDS_PORT -> /eatease/prod/rds/port
+RDS_DB_NAME -> /eatease/prod/rds/db-name
+RDS_USERNAME -> /eatease/prod/rds/username
+RDS_PASSWORD -> /eatease/prod/rds/password
+SECRET_KEY_ACCESS_TOKEN -> /eatease/prod/jwt/access
+SECRET_KEY_REFRESH_TOKEN -> /eatease/prod/jwt/refresh
 ```
 
 Do not add:
@@ -119,7 +166,14 @@ Do not add:
 MONGODB_URL
 ```
 
-## 7. Create ALB target group
+AWS Console note:
+
+```text
+In ECS task definition, use the Secrets section for SSM SecureString/String parameters.
+Even non-sensitive values like RDS_HOST can be injected from SSM to keep environment consistent.
+```
+
+## 8. Create ALB target group
 
 ```text
 EC2 -> Target Groups -> Create target group
@@ -128,11 +182,13 @@ Name: eatease-prod-api-tg
 Protocol: HTTP
 Port: 8080
 VPC: eatease-prod-app-vpc
-Health check path: /
+Health check path: /health
 Success codes: 200
 ```
 
-## 8. Create ALB
+The backend also keeps `/` for a simple JSON smoke test.
+
+## 9. Create ALB
 
 ```text
 EC2 -> Load Balancers -> Create Application Load Balancer
@@ -155,7 +211,7 @@ Set ALB idle timeout to 300 seconds for Socket.IO:
 EC2 -> Load Balancers -> Attributes -> Idle timeout = 300
 ```
 
-## 9. Create ECS service
+## 10. Create ECS service
 
 ```text
 Cluster: eatease-prod-cluster
@@ -185,14 +241,44 @@ Target group: eatease-prod-api-tg
 Container: api:8080
 ```
 
-## 10. Private subnet outbound, production choice
+## 11. Optional: run rds:check as ECS one-off task
 
-ECS private tasks need to pull ECR image, read Secrets Manager, write CloudWatch logs, and sometimes call external APIs.
+If schema was not created earlier, run a one-off ECS task using the same task definition command override:
+
+```text
+Command override:
+npm run rds:check
+```
+
+Run it in:
+
+```text
+Subnets:
+  eatease-prod-private-app-a
+  eatease-prod-private-app-b
+Security group:
+  eatease-prod-api-sg
+Public IP:
+  Disabled
+```
+
+Expected:
+
+```text
+RDS connection OK
+Tables created
+```
+
+After it succeeds, deploy/start the normal ECS service.
+
+## 12. Private subnet outbound, production choice
+
+ECS private tasks need to pull ECR image, read SSM parameters, write CloudWatch logs, and sometimes call external APIs.
 
 Production default for AWS service traffic:
 
 ```text
-Use VPC endpoints from 04-vpc-endpoints-private-access.md
+Use VPC endpoints from 05-vpc-endpoints-private-access.md
 ```
 
 Use NAT Gateway only when the backend must call public third-party APIs:
@@ -202,12 +288,12 @@ Stripe
 Google/Facebook OAuth
 Cloudinary
 External email API/SMTP
-External Gemini API
+External AI API outside AWS
 ```
 
-If NAT Gateway is used, create it in a public subnet and route only private app subnet outbound traffic through it. Keep RDS private data subnets without internet route.
+If NAT Gateway is used, create it in a public subnet and route only private app subnet outbound traffic through AWS Network Firewall before NAT. Keep RDS private data subnets without internet route.
 
-## 11. Evidence
+## 13. Evidence
 
 Capture:
 
@@ -218,6 +304,8 @@ Public IP disabled
 ALB target healthy
 CloudWatch log: server started
 GET ALB DNS / returns JSON
+GET ALB DNS /health returns status=ok
 Task env DB_DRIVER=rds
+Task reads config from SSM Parameter Store
 No MONGODB_URL
 ```

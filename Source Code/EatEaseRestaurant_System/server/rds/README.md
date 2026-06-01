@@ -95,11 +95,16 @@ DB_DRIVER=rds
 
 When `DB_DRIVER=rds`, `index.js` connects to RDS first. If `MONGODB_URL` is also present, it keeps a legacy MongoDB connection for workflows that have not been migrated yet.
 
-The remaining production hardening items are:
+The remaining in-process Express RDS hardening items are:
 
 ```text
-AI chat RDS context and Gemini production test
 Stripe webhook replay and idempotency tests
 ```
 
-RDS AI chat and webhook handlers that need external service evidence intentionally return `501` until they have replay-test evidence for Gemini, duplicate Stripe events, failed payments, and refund paths.
+For W5 production, AI chat is handled outside the Express API through:
+
+```text
+frontend -> API Gateway -> Lambda -> Amazon Bedrock
+```
+
+The Express RDS AI chat route can remain disabled (`501`) as long as production frontend uses `VITE_CHAT_API_URL`. Webhook handlers that need external service evidence intentionally return `501` until they have replay-test evidence for duplicate Stripe events, failed payments, and refund paths.

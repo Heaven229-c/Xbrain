@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useSelector, useDispatch } from 'react-redux';
-import { logout } from '../store/userSlice';
+import { logout, setUserDetails } from '../store/userSlice';
 import { io } from 'socket.io-client';
 import Axios from '../utils/Axios';
 import SummaryApi from '../common/SummaryApi';
@@ -80,7 +80,6 @@ const TableMenuPage = () => {
     const [loyaltyHistory, setLoyaltyHistory] = useState([]);
     const [loyaltyLoading, setLoyaltyLoading] = useState(false);
     const [pointsToRedeem, setPointsToRedeem] = useState('');
-    const [pointsDiscount, setPointsDiscount] = useState(0);
     const [pointsLoading, setPointsLoading] = useState(false);
 
     const fetchLoyaltyHistory = async () => {
@@ -215,7 +214,7 @@ const TableMenuPage = () => {
                 fetchCurrentOrder();
                 fetchUser();
             }
-        } catch (error) {
+        } catch {
             toast.error('Lỗi khi hủy dùng điểm');
         } finally {
             setPointsLoading(false);

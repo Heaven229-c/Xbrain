@@ -9,7 +9,7 @@ import {
 import Axios from '../utils/Axios';
 import SummaryApi from '../common/SummaryApi';
 import toast from 'react-hot-toast';
-import { motion } from 'framer-motion';
+import { motion as Motion } from 'framer-motion';
 
 /*
  * AC 8   – Thanh toán thất bại → "Thanh toán không thành công. Vui lòng thử lại."
@@ -187,7 +187,7 @@ const TablePaymentSuccessPage = () => {
     // SUCCESS – PAID (AC 12)
     return (
         <div className="min-h-screen bg-gray-50 py-8 px-4 sm:px-6 lg:px-8">
-            <motion.div
+            <Motion.div
                 className="max-w-2xl mx-auto rounded-xl shadow-lg overflow-hidden bg-white"
                 variants={containerVariants}
                 initial="hidden"
@@ -195,28 +195,28 @@ const TablePaymentSuccessPage = () => {
             >
                 {/* Header */}
                 <div className="bg-gradient-to-r from-green-500 to-green-600 py-8 px-6 text-center">
-                    <motion.div
+                    <Motion.div
                         className="inline-flex items-center justify-center w-20 h-20 bg-white rounded-full mb-4"
                         variants={itemVariants}
                     >
                         <FiCheckCircle className="text-green-600 text-5xl" />
-                    </motion.div>
-                    <motion.h1
+                    </Motion.div>
+                    <Motion.h1
                         className="text-3xl font-bold text-white mb-2"
                         variants={itemVariants}
                     >
                         Thanh Toán Thành Công!
-                    </motion.h1>
-                    <motion.p
+                    </Motion.h1>
+                    <Motion.p
                         className="text-green-100 text-lg"
                         variants={itemVariants}
                     >
                         Cảm ơn quý khách!
-                    </motion.p>
+                    </Motion.p>
                 </div>
 
                 {/* Content */}
-                <motion.div
+                <Motion.div
                     className="p-6 md:p-8 space-y-6"
                     variants={itemVariants}
                 >
@@ -340,7 +340,7 @@ const TablePaymentSuccessPage = () => {
 
                     {/* Action Buttons */}
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <motion.button
+                        <Motion.button
                             whileHover={{ scale: 1.03 }}
                             whileTap={{ scale: 0.98 }}
                             className="flex items-center justify-center gap-2 p-4 bg-orange-500 text-white rounded-lg hover:bg-orange-600 transition-colors font-semibold"
@@ -348,19 +348,19 @@ const TablePaymentSuccessPage = () => {
                         >
                             <FiArrowLeft className="text-xl" />
                             <span>Quét QR để đặt món tiếp</span>
-                        </motion.button>
+                        </Motion.button>
 
-                        <motion.button
+                        <Motion.button
                             whileHover={{ scale: 1.03 }}
                             whileTap={{ scale: 0.98 }}
                             className="flex items-center justify-center gap-2 p-4 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition-colors font-semibold"
                             onClick={() => navigate('/')}
                         >
                             <span>Về trang chủ</span>
-                        </motion.button>
+                        </Motion.button>
                     </div>
-                </motion.div>
-            </motion.div>
+                </Motion.div>
+            </Motion.div>
         </div>
     );
 };
