@@ -2,19 +2,62 @@
 
 Phase: 6.
 
+Goal: run the EatEase backend as a private ECS Fargate service behind a public ALB.
+
 Do this after:
 
 ```text
-RDS exists
-SSM parameters exist
-VPC endpoints exist or NAT Gateway is intentionally configured
+Phase 2: RDS exists and is private
+Phase 3: SSM parameters exist
+Phase 4: npm run rds:check passed, or you will run it as ECS one-off task in this phase
+Phase 5: required VPC endpoints exist
 ```
 
-`npm run rds:check` is phase 4. If you have bastion/VPN/SSM access to RDS, run it before this phase. If not, create ECS first, then run `rds:check` as an ECS one-off task using this task definition.
+Current W5 backend path:
 
-## 1. Dockerfile
+```text
+User/browser -> ALB public subnets -> ECS private app subnets -> RDS private data subnets
+```
 
-`server/Dockerfile` is already present in the repo. Verify it matches:
+Do not put ECS in public subnets. Do not enable public IP on ECS tasks.
+
+## 1. Where to run commands
+
+AWS Console steps:
+
+```text
+Create ECR repo
+Create CloudWatch log group
+Create IAM roles
+Create ECS cluster/task/service
+Create target group and ALB
+```
+
+Shell commands for Docker build/push can run from either:
+
+```text
+Option A - Local machine:
+  Use this if local has repo source code, Docker, AWS CLI, and AWS credentials.
+
+Option B - Temporary EC2 builder/bastion:
+  Use this if local cannot run Docker or AWS CLI.
+  The EC2 builder needs internet access to push to ECR.
+  Restrict SSH to your IP only.
+  Stop/delete it after build evidence is captured.
+```
+
+Do not run Docker build inside ECS. ECS only pulls the image after it is pushed to ECR.
+
+## 2. Verify backend build files
+
+Files already exist:
+
+```text
+Source Code/EatEaseRestaurant_System/server/Dockerfile
+Source Code/EatEaseRestaurant_System/server/.dockerignore
+```
+
+Expected Dockerfile:
 
 ```dockerfile
 FROM node:22-alpine
@@ -32,7 +75,7 @@ EXPOSE 8080
 CMD ["npm", "start"]
 ```
 
-`server/.dockerignore` is also present. Verify it includes:
+Expected `.dockerignore` includes:
 
 ```text
 node_modules
@@ -42,7 +85,9 @@ npm-debug.log
 coverage
 ```
 
-## 2. Create ECR repository
+Important: `.env` must not be copied into the image. ECS will inject production config from SSM and task environment variables.
+
+## 3. Create ECR repository
 
 AWS Console:
 
@@ -55,128 +100,133 @@ Use:
 ```text
 Name: eatease-prod-api
 Image scan on push: Enabled
+Encryption: AES-256 or KMS
 ```
 
-## 3. Build and push
+Copy the repository URI:
+
+```text
+<account-id>.dkr.ecr.ap-southeast-1.amazonaws.com/eatease-prod-api
+```
+
+## 4. Build and push backend image
+
+Run this on local machine or EC2 builder.
+
+Linux/macOS/EC2 bash:
 
 ```bash
 cd "Source Code/EatEaseRestaurant_System/server"
 
-aws ecr get-login-password --region ap-southeast-1 \
-  | docker login --username AWS --password-stdin <account-id>.dkr.ecr.ap-southeast-1.amazonaws.com
+export AWS_REGION=ap-southeast-1
+export AWS_ACCOUNT_ID=<account-id>
+export IMAGE_TAG=w5-$(date +%Y%m%d-%H%M)
+export ECR_REPO=$AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/eatease-prod-api
 
-docker build -t eatease-prod-api:latest .
-docker tag eatease-prod-api:latest <account-id>.dkr.ecr.ap-southeast-1.amazonaws.com/eatease-prod-api:latest
-docker push <account-id>.dkr.ecr.ap-southeast-1.amazonaws.com/eatease-prod-api:latest
+aws ecr get-login-password --region $AWS_REGION \
+  | docker login --username AWS --password-stdin $AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com
+
+docker build -t eatease-prod-api:$IMAGE_TAG .
+docker tag eatease-prod-api:$IMAGE_TAG $ECR_REPO:$IMAGE_TAG
+docker tag eatease-prod-api:$IMAGE_TAG $ECR_REPO:latest
+docker push $ECR_REPO:$IMAGE_TAG
+docker push $ECR_REPO:latest
 ```
 
-## 4. Create CloudWatch log group
+For the ECS task definition, prefer the immutable tag:
 
 ```text
-CloudWatch -> Log groups -> Create
-Name: /ecs/eatease-prod-api
-Retention: 14 days for workshop, 30-90 days production
+<account-id>.dkr.ecr.ap-southeast-1.amazonaws.com/eatease-prod-api:<IMAGE_TAG>
 ```
 
-## 5. Create ECS IAM roles
+Use `latest` only for quick workshop testing.
 
-Create or confirm:
+## 5. Create CloudWatch log group
+
+AWS Console:
+
+```text
+CloudWatch -> Log groups -> Create log group
+```
+
+Use:
+
+```text
+Name: /ecs/eatease-prod-api
+Retention: 14 days for workshop
+```
+
+## 6. Create ECS IAM roles
+
+Create or confirm these roles:
 
 ```text
 eatease-prod-ecs-execution-role
 eatease-prod-ecs-task-role
 ```
 
-Execution role needs:
+### Execution role
+
+Trust policy:
 
 ```text
-ECR pull permissions
-CloudWatch Logs write permissions
-ssm:GetParameter
-ssm:GetParameters
-kms:Decrypt
+ecs-tasks.amazonaws.com
 ```
 
-Scope SSM access to:
+Attach AWS managed policy:
 
 ```text
-arn:aws:ssm:ap-southeast-1:<account-id>:parameter/eatease/prod/*
+AmazonECSTaskExecutionRolePolicy
 ```
 
-If using customer managed KMS for SecureString, scope `kms:Decrypt` to that key.
+Add inline policy for SSM and KMS:
 
-Task role is for application runtime permissions. Keep it minimal. Do not put broad admin permissions on it.
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": [
+        "ssm:GetParameter",
+        "ssm:GetParameters"
+      ],
+      "Resource": "arn:aws:ssm:ap-southeast-1:<account-id>:parameter/eatease/prod/*"
+    },
+    {
+      "Effect": "Allow",
+      "Action": "kms:Decrypt",
+      "Resource": "*"
+    }
+  ]
+}
+```
 
-## 6. Create ECS cluster
+For workshop with `alias/aws/ssm`, `kms:Decrypt` with `Resource: "*"` is acceptable. If using a customer managed KMS key, replace it with the key ARN.
+
+### Task role
+
+Keep the task role minimal for W5:
 
 ```text
-ECS -> Clusters -> Create cluster
-Name: eatease-prod-cluster
-Infrastructure: AWS Fargate
+No broad admin policy
+No Bedrock permission
+No Secrets Manager permission
 ```
 
-## 7. Create task definition
+The W5 chatbot Lambda calls Bedrock, not the ECS backend. Add runtime permissions to the task role only if the backend actually uses that AWS service.
 
-```text
-Name: eatease-prod-api-task
-Launch type: Fargate
-CPU: 0.5 vCPU for workshop
-Memory: 1 GB for workshop
-Task execution role: eatease-prod-ecs-execution-role
-Task role: eatease-prod-ecs-task-role
-```
+## 7. Create target group
 
-Container:
-
-```text
-Name: api
-Image: <account-id>.dkr.ecr.ap-southeast-1.amazonaws.com/eatease-prod-api:latest
-Container port: 8080
-Log group: /ecs/eatease-prod-api
-```
-
-Plain environment variables:
-
-```text
-NODE_ENV=production
-PORT=8080
-DB_DRIVER=rds
-RDS_SSL=true
-RDS_SQL_LOGGING=false
-FRONTEND_URL=https://<frontend-domain>
-CLIENT_URL=https://<frontend-domain>
-ALLOWED_ORIGINS=https://<frontend-domain>
-```
-
-SSM Parameter Store values injected into container:
-
-```text
-RDS_HOST -> /eatease/prod/rds/host
-RDS_PORT -> /eatease/prod/rds/port
-RDS_DB_NAME -> /eatease/prod/rds/db-name
-RDS_USERNAME -> /eatease/prod/rds/username
-RDS_PASSWORD -> /eatease/prod/rds/password
-SECRET_KEY_ACCESS_TOKEN -> /eatease/prod/jwt/access
-SECRET_KEY_REFRESH_TOKEN -> /eatease/prod/jwt/refresh
-```
-
-Do not add:
-
-```text
-MONGODB_URL
-```
-
-AWS Console note:
-
-```text
-In ECS task definition, use the Secrets section for SSM SecureString/String parameters.
-Even non-sensitive values like RDS_HOST can be injected from SSM to keep environment consistent.
-```
-
-## 8. Create ALB target group
+AWS Console:
 
 ```text
 EC2 -> Target Groups -> Create target group
+```
+
+Use:
+
+```text
 Target type: IP
 Name: eatease-prod-api-tg
 Protocol: HTTP
@@ -186,44 +236,156 @@ Health check path: /health
 Success codes: 200
 ```
 
-The backend also keeps `/` for a simple JSON smoke test.
+Do not register targets manually. ECS service will register task IPs.
 
-## 9. Create ALB
+## 8. Create ALB
+
+AWS Console:
 
 ```text
 EC2 -> Load Balancers -> Create Application Load Balancer
+```
+
+Use:
+
+```text
 Name: eatease-prod-alb
 Scheme: Internet-facing
+VPC: eatease-prod-app-vpc
 Subnets:
   eatease-prod-public-a
   eatease-prod-public-b
 Security group:
   eatease-prod-alb-sg
 Listener:
-  HTTP 80 -> target group
+  HTTP 80 -> eatease-prod-api-tg
 ```
 
-For production, add HTTPS 443 with ACM certificate and redirect 80 -> 443.
+For workshop W5, HTTP 80 on ALB is acceptable if frontend API traffic goes through CloudFront HTTPS with an ALB origin. If browsers call the ALB directly, add HTTPS 443 with ACM and redirect HTTP to HTTPS.
 
-Set ALB idle timeout to 300 seconds for Socket.IO:
+Set ALB idle timeout for Socket.IO:
 
 ```text
-EC2 -> Load Balancers -> Attributes -> Idle timeout = 300
+EC2 -> Load Balancers -> eatease-prod-alb -> Attributes
+Idle timeout: 300 seconds
 ```
 
-## 10. Create ECS service
+Security group check:
 
 ```text
-Cluster: eatease-prod-cluster
+eatease-prod-alb-sg:
+  inbound 80 from 0.0.0.0/0
+  inbound 443 from 0.0.0.0/0 if HTTPS is configured
+
+eatease-prod-api-sg:
+  inbound TCP 8080 from eatease-prod-alb-sg only
+```
+
+## 9. Create ECS cluster
+
+AWS Console:
+
+```text
+ECS -> Clusters -> Create cluster
+```
+
+Use:
+
+```text
+Name: eatease-prod-cluster
+Infrastructure: AWS Fargate
+```
+
+## 10. Create ECS task definition
+
+AWS Console:
+
+```text
+ECS -> Task definitions -> Create new task definition
+```
+
+Use:
+
+```text
+Family: eatease-prod-api-task
+Launch type: AWS Fargate
+CPU: 0.5 vCPU for workshop
+Memory: 1 GB for workshop
+Task execution role: eatease-prod-ecs-execution-role
+Task role: eatease-prod-ecs-task-role
+Network mode: awsvpc
+```
+
+Container:
+
+```text
+Name: api
+Image: <account-id>.dkr.ecr.ap-southeast-1.amazonaws.com/eatease-prod-api:<IMAGE_TAG>
+Container port: 8080
+Protocol: TCP
+Log driver: awslogs
+Log group: /ecs/eatease-prod-api
+Stream prefix: api
+```
+
+Plain environment variables:
+
+```text
+NODE_ENV=production
+PORT=8080
+DB_DRIVER=rds
+RDS_SSL=false
+RDS_SQL_LOGGING=false
+FRONTEND_URL=https://<cloudfront-domain-after-phase-7>
+CLIENT_URL=https://<cloudfront-domain-after-phase-7>
+ALLOWED_ORIGINS=https://<cloudfront-domain-after-phase-7>
+```
+
+If CloudFront is not created yet, use a temporary value for the first health check, then create a new task definition revision after Phase 7 with the real CloudFront domain.
+
+Do not use:
+
+```text
+ALLOWED_ORIGINS=*
+MONGODB_URL
+DB_DRIVER=mongo
+```
+
+Secrets from SSM Parameter Store:
+
+| Env var | SSM parameter |
+|---|---|
+| `RDS_HOST` | `/eatease/prod/rds/host` |
+| `RDS_PORT` | `/eatease/prod/rds/port` |
+| `RDS_DB_NAME` | `/eatease/prod/rds/db-name` |
+| `RDS_USERNAME` | `/eatease/prod/rds/username` |
+| `RDS_PASSWORD` | `/eatease/prod/rds/password` |
+| `SECRET_KEY_ACCESS_TOKEN` | `/eatease/prod/jwt/access` |
+| `SECRET_KEY_REFRESH_TOKEN` | `/eatease/prod/jwt/refresh` |
+
+In the ECS console, put these in the container **Secrets** section, not the plain environment section.
+
+## 11. Create ECS service
+
+AWS Console:
+
+```text
+ECS -> Clusters -> eatease-prod-cluster -> Services -> Create
+```
+
+Use:
+
+```text
 Service name: eatease-prod-api-svc
 Launch type: Fargate
-Task definition: eatease-prod-api-task
-Desired tasks: 1 for workshop, 2 for production
+Task definition: eatease-prod-api-task:<revision>
+Desired tasks: 1 for workshop
 ```
 
 Networking:
 
 ```text
+VPC: eatease-prod-app-vpc
 Subnets:
   eatease-prod-private-app-a
   eatease-prod-private-app-b
@@ -236,76 +398,98 @@ Public IP:
 Load balancer:
 
 ```text
-ALB: eatease-prod-alb
+Load balancer: eatease-prod-alb
 Target group: eatease-prod-api-tg
-Container: api:8080
+Container: api
+Container port: 8080
 ```
 
-## 11. Optional: run rds:check as ECS one-off task
+## 12. Optional one-off `rds:check`
 
-If schema was not created earlier, run a one-off ECS task using the same task definition command override:
+Skip this section if Phase 4 already passed.
+
+If Phase 4 was not run earlier, run a one-off ECS task using the same task definition.
+
+AWS Console:
 
 ```text
-Command override:
-npm run rds:check
+ECS -> Clusters -> eatease-prod-cluster -> Tasks -> Run new task
 ```
 
-Run it in:
+Use:
 
 ```text
+Launch type: Fargate
+Task definition: eatease-prod-api-task
 Subnets:
   eatease-prod-private-app-a
   eatease-prod-private-app-b
 Security group:
   eatease-prod-api-sg
-Public IP:
-  Disabled
+Public IP: Disabled
+Container command override:
+  npm run rds:check
+```
+
+Expected CloudWatch log:
+
+```text
+RDS connection OK
+RDS schema verified/created without destructive changes
+```
+
+## 13. Validate backend
+
+Wait for:
+
+```text
+ECS task status: RUNNING
+Target group health: Healthy
+```
+
+From local machine or browser:
+
+```bash
+curl http://<alb-dns-name>/health
 ```
 
 Expected:
 
-```text
-RDS connection OK
-Tables created
+```json
+{"status":"ok"}
 ```
 
-After it succeeds, deploy/start the normal ECS service.
+Also test root:
 
-## 12. Private subnet outbound, production choice
-
-ECS private tasks need to pull ECR image, read SSM parameters, write CloudWatch logs, and sometimes call external APIs.
-
-Production default for AWS service traffic:
-
-```text
-Use VPC endpoints from 05-vpc-endpoints-private-access.md
+```bash
+curl http://<alb-dns-name>/
 ```
 
-Use NAT Gateway only when the backend must call public third-party APIs:
+If target is unhealthy:
 
 ```text
-Stripe
-Google/Facebook OAuth
-Cloudinary
-External email API/SMTP
-External AI API outside AWS
+Check CloudWatch logs.
+Check task stopped reason.
+Check eatease-prod-api-sg allows 8080 from ALB SG.
+Check RDS SG allows 3306 from API SG.
+Check ECS execution role can read SSM parameters.
+Check Phase 5 endpoints exist with Private DNS enabled.
 ```
 
-If NAT Gateway is used, create it in a public subnet and route only private app subnet outbound traffic through AWS Network Firewall before NAT. Keep RDS private data subnets without internet route.
-
-## 13. Evidence
+## 14. Evidence
 
 Capture:
 
 ```text
-ECR image pushed
-ECS task in private app subnet
-Public IP disabled
+ECR image pushed with tag
+CloudWatch log group /ecs/eatease-prod-api
+ECS execution role SSM/KMS policy
+Task definition uses DB_DRIVER=rds
+Task definition has no MONGODB_URL
+Task definition injects RDS/JWT values from SSM
+ECS service in private app subnets
+ECS public IP disabled
 ALB target healthy
-CloudWatch log: server started
-GET ALB DNS / returns JSON
-GET ALB DNS /health returns status=ok
-Task env DB_DRIVER=rds
-Task reads config from SSM Parameter Store
-No MONGODB_URL
+GET /health returns status=ok
+CloudWatch log shows backend started
 ```

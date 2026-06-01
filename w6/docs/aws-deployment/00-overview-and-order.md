@@ -257,7 +257,6 @@ Create ECR DKR endpoint
 Create CloudWatch Logs endpoint
 Create SSM endpoint
 Create KMS endpoint
-Create SSM Messages / EC2 Messages endpoints if using ECS Exec
 Choose MH2 security path:
   no NAT -> Hardened SG + NACL
   NAT for third-party APIs -> AWS Network Firewall before NAT
@@ -320,10 +319,12 @@ Do:
 ```text
 Create private S3 bucket
 Create CloudFront distribution with OAC
+Add ALB origin and /api/* behavior, or use HTTPS API domain
 Attach WAF
-Build frontend with VITE_API_URL and VITE_CHAT_API_URL
+Build frontend with VITE_API_URL
 Upload build to S3
 Invalidate CloudFront
+After Phase 8, rebuild with VITE_CHAT_API_URL
 ```
 
 Gate:
@@ -387,6 +388,7 @@ Do:
 Create Data VPC
 Create VPC peering
 Enable VPC Flow Logs
+Create private Data VPC verifier EC2 for connectivity test
 Create EFS in App VPC private app tier
 Mount EFS to ECS
 Create AWS Backup vault and plan
@@ -400,6 +402,7 @@ Gate:
 VPC peering active
 Routes exist both ways
 Flow Logs have sample entries
+ECS one-off task reaches Data VPC verifier EC2
 EFS write/read works from ECS
 Backup plan includes EFS, RDS, and EBS
 Restore job completed
@@ -454,7 +457,6 @@ S3
 CloudWatch Logs
 SSM Parameter Store
 KMS
-SSM / SSMMessages / EC2Messages
 ```
 
 NAT Gateway is only for:

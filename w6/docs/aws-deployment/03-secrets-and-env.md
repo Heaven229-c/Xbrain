@@ -19,20 +19,93 @@ SecureString -> passwords, JWT secrets, API keys
 
 Do not store secrets as plain `String`.
 
-## 2. RDS-only parameters
+## 2. Exact parameters to create for W5
 
-Create these parameters:
+Create these in AWS Console:
 
-| Env var | SSM parameter | Type |
-|---|---|---|
-| `RDS_HOST` | `/eatease/prod/rds/host` | `String` |
-| `RDS_PORT` | `/eatease/prod/rds/port` | `String` |
-| `RDS_DB_NAME` | `/eatease/prod/rds/db-name` | `String` |
-| `RDS_USERNAME` | `/eatease/prod/rds/username` | `String` |
-| `RDS_PASSWORD` | `/eatease/prod/rds/password` | `SecureString` |
-| `SECRET_KEY_ACCESS_TOKEN` | `/eatease/prod/jwt/access` | `SecureString` |
-| `SECRET_KEY_REFRESH_TOKEN` | `/eatease/prod/jwt/refresh` | `SecureString` |
-| `ALLOWED_ORIGINS` | `/eatease/prod/app/allowed-origins` | `String` |
+```text
+Systems Manager -> Parameter Store -> Create parameter
+```
+
+### 2.1 Required for ECS backend production
+
+These parameters are required when the backend runs in ECS with `DB_DRIVER=rds`.
+
+| Env var in ECS | SSM parameter name | Type | Value to put |
+|---|---|---|---|
+| `RDS_HOST` | `/eatease/prod/rds/host` | `String` | RDS endpoint, example `eatease-prod-mysql.xxxxxx.ap-southeast-1.rds.amazonaws.com` |
+| `RDS_PORT` | `/eatease/prod/rds/port` | `String` | `3306` |
+| `RDS_DB_NAME` | `/eatease/prod/rds/db-name` | `String` | `eatease_prod` |
+| `RDS_USERNAME` | `/eatease/prod/rds/username` | `String` | `eatease_app` |
+| `RDS_PASSWORD` | `/eatease/prod/rds/password` | `SecureString` | Password of MySQL user `eatease_app` |
+| `SECRET_KEY_ACCESS_TOKEN` | `/eatease/prod/jwt/access` | `SecureString` | Random 64-byte hex string |
+| `SECRET_KEY_REFRESH_TOKEN` | `/eatease/prod/jwt/refresh` | `SecureString` | Different random 64-byte hex string |
+
+Console settings for every parameter:
+
+```text
+Tier: Standard
+Data type: text
+```
+
+For `SecureString`:
+
+```text
+Type: SecureString
+KMS key source: My current account
+KMS key ID: alias/aws/ssm for workshop
+```
+
+For `String`:
+
+```text
+Type: String
+```
+
+### 2.2 Required as plain ECS environment variables
+
+Do not store these in SSM unless you want to. In `06-backend-ecs-alb.md`, type them directly in the ECS task definition as plain environment variables:
+
+| ECS env var | Value |
+|---|---|
+| `NODE_ENV` | `production` |
+| `PORT` | `8080` |
+| `DB_DRIVER` | `rds` |
+| `RDS_SSL` | `false` if SSL currently fails, otherwise `true` |
+| `RDS_SQL_LOGGING` | `false` |
+| `FRONTEND_URL` | `https://<cloudfront-domain>` |
+| `CLIENT_URL` | `https://<cloudfront-domain>` |
+| `ALLOWED_ORIGINS` | `https://<cloudfront-domain>` |
+
+`ALLOWED_ORIGINS` may also be stored as SSM if the team prefers centralized config:
+
+| Env var in ECS | SSM parameter name | Type | Value to put |
+|---|---|---|---|
+| `ALLOWED_ORIGINS` | `/eatease/prod/app/allowed-origins` | `String` | `https://<cloudfront-domain>` |
+
+Use one method only for `ALLOWED_ORIGINS`: plain ECS env or SSM mapping.
+
+### 2.3 Only for running `npm run rds:check`
+
+If you only run:
+
+```bash
+npm run rds:check
+```
+
+then you do not need JWT secrets yet. The local `.env` only needs:
+
+```env
+RDS_HOST=<rds-endpoint>
+RDS_PORT=3306
+RDS_DB_NAME=eatease_prod
+RDS_USERNAME=eatease_app
+RDS_PASSWORD=<eatease_app_password>
+RDS_SSL=false
+RDS_SQL_LOGGING=false
+```
+
+`DB_DRIVER=rds` is not required by `rds:check`, but keep it in `.env` so the same file also matches the W5 backend mode.
 
 Do not create:
 
@@ -66,24 +139,38 @@ AWS Console:
 Systems Manager -> Parameter Store -> Create parameter
 ```
 
-Example for RDS password:
+Repeat this process for every parameter in section 2.1.
+
+Example 1, RDS host:
+
+```text
+Name: /eatease/prod/rds/host
+Tier: Standard
+Type: String
+Data type: text
+Value: <rds-endpoint>
+```
+
+Example 2, RDS password:
 
 ```text
 Name: /eatease/prod/rds/password
 Tier: Standard
 Type: SecureString
 KMS key source: My current account
-KMS key: aws/ssm for workshop, customer managed KMS for stronger production evidence
-Value: <generated-app-user-password>
+KMS key ID: alias/aws/ssm
+Value: <password-of-eatease_app>
 ```
 
-Example for RDS host:
+Example 3, JWT access secret:
 
 ```text
-Name: /eatease/prod/rds/host
+Name: /eatease/prod/jwt/access
 Tier: Standard
-Type: String
-Value: <rds-endpoint>
+Type: SecureString
+KMS key source: My current account
+KMS key ID: alias/aws/ssm
+Value: <random-access-secret>
 ```
 
 Tags:
@@ -94,6 +181,24 @@ Environment=prod
 Owner=<teamlead-email>
 CostCenter=G7
 ManagedBy=manual-w5
+```
+
+After creating all required parameters, the console list should contain at least:
+
+```text
+/eatease/prod/rds/host
+/eatease/prod/rds/port
+/eatease/prod/rds/db-name
+/eatease/prod/rds/username
+/eatease/prod/rds/password
+/eatease/prod/jwt/access
+/eatease/prod/jwt/refresh
+```
+
+Optional if using SSM for CORS:
+
+```text
+/eatease/prod/app/allowed-origins
 ```
 
 ## 5. Create parameters with AWS CLI, optional
@@ -181,7 +286,7 @@ MONGODB_URL=...
 
 ## 8. IAM policy needed later by ECS
 
-Do not attach this to ECS yet if the role does not exist. Keep it ready for file 05.
+Do not attach this to ECS yet if the role does not exist. Keep it ready for file 06.
 
 ECS execution role will need:
 
@@ -224,7 +329,7 @@ Example inline policy for later:
 
 For production, replace `kms:Decrypt Resource: "*"` with a customer managed KMS key ARN.
 
-## 9. What happens in file 05?
+## 9. What happens in file 06?
 
 In `06-backend-ecs-alb.md`, when creating ECS task definition:
 
