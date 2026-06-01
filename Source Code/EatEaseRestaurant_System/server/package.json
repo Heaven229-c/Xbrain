@@ -9,6 +9,7 @@
         "dev": "nodemon index.js",
         "rds:check": "node scripts/rds-sync.js",
         "rds:sync": "node scripts/rds-sync.js --alter",
+        "rds:seed:test": "node scripts/rds-seed-test-data.js",
         "rds:migrate:mongo": "node scripts/migrate-mongo-to-rds.js"
     },
     "keywords": [],
