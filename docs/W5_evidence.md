@@ -171,17 +171,63 @@ This proves that failed asynchronous workloads are captured for later inspection
 
 ## 8. Extra Screenshots Available
 
-These screenshots are kept in `docs/image` for backup context, but they are not required in the main mentor review flow.
+These screenshots are included as appendix context. They support the main evidence above but should not be used to claim pending MH1/MH2/MH3 items as fully completed.
 
-| File | Purpose |
-|---|---|
-| `image/w5-a1-network-layout.png` | VPC/subnet layout context |
-| `image/w5-a2-rds-private-encrypted.png` | RDS private/encrypted configuration |
-| `image/w5-a3-ssm-parameters-redacted.png` | SSM Parameter Store names with values hidden |
-| `image/w5-a4-cloudfront-s3-origins.png` | CloudFront origins and behavior context |
-| `image/w5-a5-vpc-endpoints.png` | VPC endpoint context |
-| `image/w5-a6-chat-lambda-config.png` | Chat Lambda configuration context |
-| `image/w5-a7-chat-browser-network.png` | Browser network request to chatbot path |
+### 8.1 Network Layout Context
+
+![Appendix network layout](image/w5-a1-network-layout.png)
+
+```text
+VPC/subnet layout context for the current W5 deployment.
+```
+
+### 8.2 RDS Private And Encrypted Context
+
+![Appendix RDS private encrypted](image/w5-a2-rds-private-encrypted.png)
+
+```text
+RDS is private and encrypted. Use this as supporting context for the application data tier.
+```
+
+### 8.3 SSM Parameters Redacted
+
+![Appendix SSM parameters redacted](image/w5-a3-ssm-parameters-redacted.png)
+
+```text
+RDS and JWT configuration values are stored in SSM Parameter Store. Secret values are hidden.
+```
+
+### 8.4 CloudFront And S3 Origin Context
+
+![Appendix CloudFront and S3 origins](image/w5-a4-cloudfront-s3-origins.png)
+
+```text
+CloudFront frontend distribution context, including S3 frontend origin and application routing context.
+```
+
+### 8.5 VPC Endpoints Context
+
+![Appendix VPC endpoints](image/w5-a5-vpc-endpoints.png)
+
+```text
+VPC endpoint context for private AWS service access.
+```
+
+### 8.6 Chat Lambda Configuration Context
+
+![Appendix chat Lambda config](image/w5-a6-chat-lambda-config.png)
+
+```text
+Chat Lambda configuration context for the API Gateway -> Lambda -> Bedrock path.
+```
+
+### 8.7 Browser Chat Request Context
+
+![Appendix chat browser network](image/w5-a7-chat-browser-network.png)
+
+```text
+Browser request reaches API Gateway /prod/chat. OPTIONS succeeds; POST reaches the backend path but the model response is limited by current Bedrock account/model access.
+```
 
 ## 9. Mentor Demo Order
 
