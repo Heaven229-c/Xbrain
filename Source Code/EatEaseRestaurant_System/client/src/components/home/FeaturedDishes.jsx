@@ -100,6 +100,11 @@ export const FeaturedDishes = () => {
     };
 
     const handleExploreClick = () => {
+        if (!firstCategory?._id || !firstCategory?.name) {
+            navigate('/products');
+            return;
+        }
+
         handleRedirectProductListPage(firstCategory._id, firstCategory.name);
     };
 

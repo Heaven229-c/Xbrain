@@ -129,6 +129,22 @@ function buildModelPayload(prompt) {
         };
     }
 
+    if (modelProvider === "nova" || modelId?.includes("amazon.nova-")) {
+        return {
+            messages: [
+                {
+                    role: "user",
+                    content: [{ text: prompt }],
+                },
+            ],
+            inferenceConfig: {
+                maxTokens: Number(process.env.MAX_TOKENS || 700),
+                temperature: Number(process.env.TEMPERATURE || 0.4),
+                topP: Number(process.env.TOP_P || 0.9),
+            },
+        };
+    }
+
     return {
         inputText: prompt,
         textGenerationConfig: {
@@ -151,11 +167,20 @@ function extractText(parsed) {
             .trim();
     }
 
+    if (Array.isArray(parsed?.output?.message?.content)) {
+        return parsed.output.message.content
+            .map((item) => item.text)
+            .filter(Boolean)
+            .join("\n")
+            .trim();
+    }
+
     return JSON.stringify(parsed);
 }
 
 function inferProvider(id = "") {
     if (id.includes("anthropic.")) return "anthropic";
+    if (id.includes("amazon.nova-")) return "nova";
     return "titan";
 }
 

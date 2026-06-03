@@ -36,6 +36,8 @@ const ProductListPage = () => {
     const categoryId = category?.slice(-1)[0];
     const categoryInfo = AllCategory.find((cat) => cat._id === categoryId);
     const categoryName = categoryInfo ? categoryInfo.name : '';
+    const isAllProductsRoute =
+        !categoryId || categoryId === 'products' || categoryId === 'all';
     const [showSidebar, setShowSidebar] = useState(false);
 
     const subCategory = params?.subCategory?.split('-');
@@ -96,7 +98,7 @@ const ProductListPage = () => {
                     subCategoryId && subCategoryId.trim() !== '' && isValidId(subCategoryId);
                 const isCategoryValid = categoryId && isValidId(categoryId);
 
-                if (!isCategoryValid && categoryId !== 'all') {
+                if (!isCategoryValid && !isAllProductsRoute) {
                     setLoading(false);
                     setLoadingMore(false);
                     return;
@@ -129,6 +131,27 @@ const ProductListPage = () => {
                         ...SummaryApi.get_product_by_category_and_sub_category,
                         data: requestData,
                     });
+                } else if (isAllProductsRoute) {
+                    const requestData = {
+                        page: isInitialLoad ? 1 : page,
+                        limit: 12,
+                        sort: sortBy,
+                    };
+
+                    const minPrice = priceRange.min?.trim();
+                    const maxPrice = priceRange.max?.trim();
+
+                    if (minPrice) {
+                        requestData.minPrice = parseInt(minPrice, 10);
+                    }
+                    if (maxPrice) {
+                        requestData.maxPrice = parseInt(maxPrice, 10);
+                    }
+
+                    response = await Axios({
+                        ...SummaryApi.get_product,
+                        data: requestData,
+                    });
                 } else if (categoryId) {
                     // Chỉ có categoryId (không có subCategoryId) -> gọi API get_product_by_category
                     const requestData = {
@@ -159,7 +182,7 @@ const ProductListPage = () => {
                     );
 
                     // Chỉ khi dùng API có phân trang mới check hasMore
-                    if (hasSubCategory) {
+                    if (hasSubCategory || isAllProductsRoute) {
                         setHasMore((responseData.data?.length || 0) === 12);
                     } else {
                         // API get_product_by_category không phân trang, disable load more
@@ -195,6 +218,7 @@ const ProductListPage = () => {
             sortBy,
             priceRange.min,
             priceRange.max,
+            isAllProductsRoute,
         ]
     );
 

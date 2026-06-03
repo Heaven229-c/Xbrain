@@ -1,0 +1,16 @@
+# Local/generated files
+.codex-tmp/
+**/node_modules/
+**/dist/
+**/*.log
+**/*.zip
+
+# Local environment files. Keep *.example files tracked.
+.env
+Source Code/EatEaseRestaurant_System/client/.env
+Source Code/EatEaseRestaurant_System/client/.env.production
+Source Code/EatEaseRestaurant_System/server/.env
+
+# Keep Week 5 submission focused on source code + root docs only.
+w4-rag/
+w6/docs/
